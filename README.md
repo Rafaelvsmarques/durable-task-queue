@@ -43,3 +43,8 @@ Reference: [Durable Task Queue technical context](https://www.sqlite.org/lang_tr
 ## Transparência / Attribution
 
 Código e documentação produzidos com assistência de IA e validação automatizada. Protótipo educacional original, não produto de produção ou evidência de autoria independente; uso somente com dados sintéticos. [Security notes](SECURITY.md).
+
+
+## Revisão incremental V5 — 19/12/2026
+
+A repetição idempotente não revela mais o token de uma reserva ativa na camada Python; reservas vencidas são recuperadas antes da repetição. Trabalhador e resultado inválidos são rejeitados. Regressões incluídas: 14 testes locais aprovados. A revisão é técnica e parcial; não representa certificação, auditoria de segurança integral ou autoria exclusivamente humana.

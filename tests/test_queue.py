@@ -44,6 +44,31 @@ class QueueTests(unittest.TestCase):
     def test_success_and_observer_privacy(self):
         self.job();a=self.queue.claim("w");self.assertNotIn("lease_token",self.queue.list_jobs()[0])
         self.assertEqual(self.queue.finish(a["id"],a["lease_token"],True)["status"],"done")
+    def test_idempotent_replay_never_exposes_active_lease(self):
+        self.job("replay")
+        lease = self.queue.claim("worker")
+        repeated, created = self.queue.enqueue("Synthetic task", "replay")
+        self.assertFalse(created)
+        self.assertEqual(repeated["id"], lease["id"])
+        self.assertNotIn("lease_token", repeated)
+        self.assertIn("lease_token", lease)
+
+    def test_replay_recovers_expired_lease(self):
+        self.job("replay")
+        self.queue.claim("worker", 1)
+        self.clock.now += 1
+        repeated, _ = self.queue.enqueue("Synthetic task", "replay")
+        self.assertEqual(repeated["status"], "queued")
+
+    def test_direct_api_rejects_invalid_worker_and_outcome(self):
+        self.job()
+        with self.assertRaises(ValueError):
+            self.queue.claim(None)
+        lease = self.queue.claim("worker")
+        with self.assertRaises(ValueError):
+            self.queue.finish(lease["id"], lease["lease_token"], "false")
+        self.assertEqual(self.queue.list_jobs()[0]["status"], "leased")
+
     def test_persistence(self):
         a=self.job();other=DurableQueue(self.path,self.clock);self.assertEqual(other.list_jobs()[0]["id"],a["id"])
     def test_unknown_job(self):
@@ -57,6 +82,7 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(client.post("/api/jobs",json={**body,"title":"Different"}).status_code,409)
         lease=client.post("/api/claim",json={"worker":"demo"}).json()["job"]
         self.assertNotIn("lease_token",client.get("/api/jobs").json()[0])
+        self.assertNotIn("lease_token",client.post("/api/jobs",json=body).json())
         url=f'/api/jobs/{lease["id"]}/finish'
         self.assertEqual(client.post(url,json={"token":"0"*32,"succeeded":True}).status_code,409)
         self.assertEqual(client.post(url,json={"token":lease["lease_token"],"succeeded":True}).json()["status"],"done")
