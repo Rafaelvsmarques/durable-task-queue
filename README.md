@@ -30,7 +30,7 @@ Abra http://127.0.0.1:8000 para a interface e /docs para Swagger/OpenAPI. Não f
 python -m unittest discover -s tests -v
 ```
 
-Verificação local: 11 testes Python aprovados, incluindo contrato HTTP via TestClient. Dependências instaladas no ambiente de validação: FastAPI 0.141.1, Pydantic 2.13.4, httpx 0.28.1. O cliente de teste apresentou aviso de depreciação; não houve falhas. CI configurada para repetir os testes, não pressupõe aprovação até aparecer uma execução real.
+A suíte cobre persistência, reserva concorrente, idempotência, expiração, retentativas, validação de entradas e API HTTP via TestClient.
 
 ## English
 
@@ -45,6 +45,6 @@ Reference: [Durable Task Queue technical context](https://www.sqlite.org/lang_tr
 Código e documentação produzidos com assistência de IA e validação automatizada. Protótipo educacional original, não produto de produção ou evidência de autoria independente; uso somente com dados sintéticos. [Security notes](SECURITY.md).
 
 
-## Revisão incremental V5 — 19/12/2026
+## Comportamento de reservas
 
-A repetição idempotente não revela mais o token de uma reserva ativa na camada Python; reservas vencidas são recuperadas antes da repetição. Trabalhador e resultado inválidos são rejeitados. Regressões incluídas: 14 testes locais aprovados. A revisão é técnica e parcial; não representa certificação, auditoria de segurança integral ou autoria exclusivamente humana.
+Uma reserva vencida pode ser retomada por outro worker, se ainda houver tentativas disponíveis. O relógio é consultado depois da aquisição da transação de escrita, impedindo que uma conclusão atrasada use um horário anterior à espera pelo SQLite. Consultas e repetição idempotente não expõem o token da reserva ativa. Essas regras são locais; não garantem execução única em sistemas distribuídos.

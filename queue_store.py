@@ -75,8 +75,8 @@ class DurableQueue:
         key = key.strip()
         if not title or len(title)>150 or not key or len(key)>100 or isinstance(max_attempts,bool) or not isinstance(max_attempts,int) or not 1<=max_attempts<=5:
             raise ValueError("Invalid job title, idempotency key or retry limit")
-        now=self.clock()
         with self.transaction() as conn:
+            now = self.clock()
             self._recover_expired(conn, now)
             existing=conn.execute("SELECT * FROM jobs WHERE dedup_key=?",(key,)).fetchone()
             if existing:
@@ -102,9 +102,10 @@ class DurableQueue:
         worker = worker.strip()
         if not worker or len(worker)>60 or not isinstance(lease_seconds,int) or isinstance(lease_seconds,bool) or not 1<=lease_seconds<=300:
             raise ValueError("Worker and lease duration invalid")
-        now=self.clock()
         with self.transaction() as conn:
-            self._recover_expired(conn,now)
+            # A validade começa após obter a transação, não durante a espera pelo SQLite.
+            now = self.clock()
+            self._recover_expired(conn, now)
             job=conn.execute("""SELECT id FROM jobs WHERE status='queued' AND available_at<=?
                                ORDER BY available_at,created_at,id LIMIT 1""",(now,)).fetchone()
             if job is None:
@@ -117,8 +118,9 @@ class DurableQueue:
     def finish(self, job_id, token, succeeded):
         if not isinstance(succeeded, bool):
             raise ValueError("Task outcome must be boolean")
-        now=self.clock()
         with self.transaction() as conn:
+            # A reserva pode vencer enquanto o worker espera pelo bloqueio de escrita.
+            now = self.clock()
             row=self._row(conn,job_id)
             if row["status"]!="leased" or row["lease_token"]!=token or row["lease_until"]<=now:
                 raise QueueConflict("Lease is no longer active or token does not match")

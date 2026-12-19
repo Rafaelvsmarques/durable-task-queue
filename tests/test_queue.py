@@ -1,4 +1,6 @@
 import unittest
+from contextlib import contextmanager
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from concurrent.futures import ThreadPoolExecutor
@@ -30,6 +32,40 @@ class QueueTests(unittest.TestCase):
         self.job();a=self.queue.claim("one",2);self.clock.now+=2;b=self.queue.claim("two",2)
         self.assertEqual(a["id"],b["id"]);self.assertNotEqual(a["lease_token"],b["lease_token"])
         with self.assertRaises(QueueConflict):self.queue.finish(a["id"],a["lease_token"],True)
+    def test_claim_lease_starts_after_lock(self):
+        self.job()
+        transaction = self.queue.transaction
+
+        @contextmanager
+        def delayed_transaction():
+            # Simula avanço do relógio enquanto a conexão aguarda o bloqueio.
+            with transaction() as conn:
+                self.clock.now += 4
+                yield conn
+
+        with patch.object(self.queue, "transaction", delayed_transaction):
+            job = self.queue.claim("worker", 10)
+        self.assertEqual(job["lease_until"], self.clock.now + 10)
+
+    def test_finish_rechecks_expiry_after_lock(self):
+        self.job()
+        lease = self.queue.claim("worker", 3)
+        transaction = self.queue.transaction
+
+        @contextmanager
+        def delayed_transaction():
+            with transaction() as conn:
+                self.clock.now += 4
+                yield conn
+
+        with patch.object(self.queue, "transaction", delayed_transaction):
+            with self.assertRaises(QueueConflict):
+                self.queue.finish(lease["id"], lease["lease_token"], True)
+        # O resultado antigo não pode concluir o trabalho após o vencimento.
+        reclaimed = self.queue.claim("next-worker")
+        self.assertEqual(reclaimed["id"], lease["id"])
+        self.assertEqual(reclaimed["attempts"], 2)
+
     def test_retry_backoff(self):
         self.job();a=self.queue.claim("w");out=self.queue.finish(a["id"],a["lease_token"],False)
         self.assertEqual(out["status"],"queued");self.assertIsNone(self.queue.claim("w"));self.clock.now+=1
