@@ -28,6 +28,8 @@ Abra http://127.0.0.1:8000 para a interface e /docs para Swagger/OpenAPI. Não f
 
 ```sh
 python -m unittest discover -s tests -v
+# Opcional: Node.js 22+ para regressões da interface
+node --test tests/ui.test.mjs
 ```
 
 A suíte cobre persistência, reserva concorrente, idempotência, expiração, retentativas, validação de entradas e API HTTP via TestClient.
